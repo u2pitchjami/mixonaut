@@ -12,7 +12,7 @@ from typing import TextIO
 from mixonaut.process_matching.models.matching import MatchContext
 from mixonaut.process_matching.models.models import (
     EnrichedTrackMatch,
-    MarkdownInput,
+    MatchExportInput,
     TrackMatch,
 )
 from mixonaut.utils.config import CAMELOT_ORDER, EXPORT_COMPATIBLE_TRACKS
@@ -25,7 +25,7 @@ MatchResult = list[TrackMatch] | dict[str, list[TrackMatch]]  # <— aligné au 
 
 def export_matches_to_markdown(
     track_id: int,
-    results: MarkdownInput,
+    results: MatchExportInput,
     filters: MatchFilters,
     output_dir: str = EXPORT_COMPATIBLE_TRACKS,
     logger: LoggerProtocol | None = None,

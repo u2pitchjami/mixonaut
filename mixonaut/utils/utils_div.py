@@ -143,47 +143,46 @@ def convert_path_format(path: Path | str, to_beets: bool = False) -> Path:
     raise ValueError(f"Chemin non reconnu ou non convertible : {path}")
 
 
+def resolve_beets_path(
+    path: str | bytes,
+    music_root: Path,
+) -> Path:
+    """
+    Resolve a path stored by beets against its music root.
+    """
+    source_path = ensure_to_path(path)
+
+    if source_path.is_absolute():
+        return source_path.resolve()
+
+    return (music_root / source_path).resolve()
+
+
 def map_to_navidrome_path(
-    source_path: str,
+    source_path: str | Path,
     source_root: Path,
     navidrome_root: Path,
     logger: LoggerProtocol | None = None,
 ) -> str:
     """
     Map an internal audio path to a Navidrome-compatible path.
-
-    Example:
-    /app/data/Artist/Album/track.flac
-    → /music/Artist/Album/track.flac
     """
     logger = ensure_logger(logger, __name__)
 
+    source = Path(source_path).resolve()
+    resolved_source_root = source_root.resolve()
+
     try:
-        source = Path(source_path).resolve()
-        relative = source.relative_to(source_root)
-        mapped = navidrome_root / relative
-
-        return str(mapped)
-
+        relative = source.relative_to(resolved_source_root)
     except ValueError as exc:
         logger.error(
             "Path mapping failed: %s is not under %s",
-            source_path,
-            source_root,
+            source,
+            resolved_source_root,
         )
         raise RuntimeError("Invalid source path for Navidrome mapping") from exc
 
-
-# def get_current_timestamp():
-#     """Retourne l’horodatage actuel au format ISO 8601 (secondes)"""
-#     return datetime.now().isoformat(timespec="seconds")
-
-# def add_updated_at(field_values: dict) -> dict:
-#     """
-#     Ajoute la clé 'updated_at' avec la date courante dans le dictionnaire field_values.
-#     """
-#     field_values["updated_at"] = get_current_timestamp()
-#     return field_values
+    return str(navidrome_root / relative)
 
 
 def sanitize_value(

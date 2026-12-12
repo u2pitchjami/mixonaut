@@ -19,7 +19,7 @@ from mixonaut.process_matching.models.models import (
 from mixonaut.process_matching.models.matching import GENRE_BPM_RANGES
 from mixonaut.utils.config import BEETS_MUSIC, NAVIDROME_ROOT
 from mixonaut.utils.logger import LoggerProtocol, ensure_logger
-from mixonaut.utils.utils_div import ensure_to_path, map_to_navidrome_path
+from mixonaut.utils.utils_div import map_to_navidrome_path, resolve_beets_path
 from mixonaut.process_matching.process.genre_vector import (
     get_genre_columns_sql,
     build_genre_vector,
@@ -49,7 +49,7 @@ def get_track_features(
 
     genre_columns_sql = get_genre_columns_sql()
 
-    query = f"""
+    query = """
     SELECT
         bpm,
         initial_key,
@@ -59,8 +59,9 @@ def get_track_features(
         genre_emb_1,
         genre_emb_2,
         duration,
-        {genre_columns_sql}
-    FROM audio_features
+        rhythm_stability,
+        rhythm_intensity
+    FROM v_analyse
     WHERE id = ?
     """
 
@@ -73,6 +74,22 @@ def get_track_features(
         )
         return None
 
+    query_genre = f"""
+        SELECT
+            {genre_columns_sql}
+        FROM audio_features
+        WHERE id = ?
+        """
+
+    raw_genre = select_one(query_genre, (track_id,), logger=logger)
+
+    if raw_genre is None:
+        logger.warning(
+            "Aucun genre trouvé pour la track id=%s",
+            track_id,
+        )
+        return None
+
     result: TrackFeatures = {
         "bpm": float(raw["bpm"]),
         "key": str(raw["initial_key"]),
@@ -81,8 +98,10 @@ def get_track_features(
         "mood_emb2": float(raw["mood_emb_2"]),
         "genre_emb1": float(raw["genre_emb_1"]),
         "genre_emb2": float(raw["genre_emb_2"]),
-        "genre_vector": build_genre_vector(cast(Mapping[str, object], raw)),
+        "genre_vector": build_genre_vector(cast(Mapping[str, object], raw_genre)),
         "duration": float(raw["duration"]),
+        "rhythm_stability": float(raw["rhythm_stability"]),
+        "rhythm_intensity": float(raw["rhythm_intensity"]),
     }
 
     return result
@@ -120,23 +139,21 @@ def get_candidate_tracks(
 
     if genre_range is None:
         raise ValueError(f"Genre BPM range inconnu: {filters.genre}")
-
+    # "v.id != ?",
     where_clauses = [
-        "af.id != ?",
-        "af.bpm IS NOT NULL",
-        "af.bpm BETWEEN ? AND ?",
-        "af.initial_key IS NOT NULL",
-        "af.beat_intensity IS NOT NULL",
-        "af.duration IS NOT NULL",
-        "af.duration > 0",
-        "af.mood_emb_1 IS NOT NULL",
-        "af.mood_emb_2 IS NOT NULL",
-        "af.genre_emb_1 IS NOT NULL",
-        "af.genre_emb_2 IS NOT NULL",
+        "v.bpm IS NOT NULL",
+        "v.bpm BETWEEN ? AND ?",
+        "v.initial_key IS NOT NULL",
+        "v.beat_intensity IS NOT NULL",
+        "v.duration IS NOT NULL",
+        "v.duration > 0",
+        "v.mood_emb_1 IS NOT NULL",
+        "v.mood_emb_2 IS NOT NULL",
+        "v.genre_emb_1 IS NOT NULL",
+        "v.genre_emb_2 IS NOT NULL",
     ]
-
+    # filters.id_base,
     params: list[object] = [
-        filters.id_base,
         genre_range.min_bpm,
         genre_range.max_bpm,
     ]
@@ -144,51 +161,53 @@ def get_candidate_tracks(
     if not filters.include_live:
         where_clauses.append(
             """
-            LOWER(COALESCE(i.albumtypes, '')) NOT LIKE '%live%'
+            LOWER(COALESCE(v.albumtypes, '')) NOT LIKE '%live%'
             """
         )
         where_clauses.append(
             """
-            LOWER(COALESCE(i.albumtypes, '')) NOT LIKE '%broadcast%'
+            LOWER(COALESCE(v.albumtypes, '')) NOT LIKE '%broadcast%'
             """
         )
 
     if filters.artist is not None and filters.artist.lower() != "all":
-        where_clauses.append("LOWER(i.artist) = LOWER(?)")
+        where_clauses.append("LOWER(v.artist) = LOWER(?)")
         params.append(filters.artist)
 
     if filters.label is not None and filters.label.lower() != "all":
-        where_clauses.append("LOWER(i.label) = LOWER(?)")
+        where_clauses.append("LOWER(v.label) = LOWER(?)")
         params.append(filters.label)
 
     if filters.year_min is not None:
-        where_clauses.append("i.year >= ?")
+        where_clauses.append("v.year >= ?")
         params.append(filters.year_min)
 
     if filters.year_max is not None:
-        where_clauses.append("i.year <= ?")
+        where_clauses.append("v.year <= ?")
         params.append(filters.year_max)
 
     where_sql = "\n    AND ".join(where_clauses)
 
     query = f"""
     SELECT
-        af.id,
-        af.bpm,
-        af.initial_key AS key,
-        af.beat_intensity,
-        af.mood_emb_1 AS mood_emb1,
-        af.mood_emb_2 AS mood_emb2,
-        af.genre_emb_1 AS genre_emb1,
-        af.genre_emb_2 AS genre_emb2,
-        af.duration,
+        v.id,
+        v.bpm,
+        v.initial_key AS key,
+        v.beat_intensity,
+        v.mood_emb_1 AS mood_emb1,
+        v.mood_emb_2 AS mood_emb2,
+        v.genre_emb_1 AS genre_emb1,
+        v.genre_emb_2 AS genre_emb2,
+        v.duration,
+        v.rhythm_stability,
+        v.rhythm_intensity,
         {genre_columns_sql},
-        i.artist,
-        i.label,
-        i.year,
-        i.albumtype
-    FROM audio_features af
-    JOIN items i ON i.id = af.id
+        v.artist,
+        v.label,
+        v.year,
+        v.albumtype
+    FROM v_analyse v
+    JOIN audio_features af ON af.id = v.id
     WHERE {where_sql};
     """
 
@@ -210,6 +229,16 @@ def get_candidate_tracks(
                 "genre_emb2": float(row["genre_emb2"]),
                 "genre_vector": build_genre_vector(cast(Mapping[str, object], row)),
                 "duration": float(row["duration"]),
+                "rhythm_stability": (
+                    float(row["rhythm_stability"])
+                    if row["rhythm_stability"] is not None
+                    else None
+                ),
+                "rhythm_intensity": (
+                    float(row["rhythm_intensity"])
+                    if row["rhythm_intensity"] is not None
+                    else None
+                ),
             }
             for row in rows
         ]
@@ -284,22 +313,26 @@ def enrich_matches_with_metadata(
 
                     if raw_path:
                         try:
-                            source_path = ensure_to_path(raw_path)
+                            source_path = resolve_beets_path(
+                                raw_path,
+                                Path(BEETS_MUSIC),
+                            )
 
                             navidrome_path = map_to_navidrome_path(
-                                source_path=str(source_path),
+                                source_path=source_path,
                                 source_root=Path(BEETS_MUSIC),
                                 navidrome_root=NAVIDROME_ROOT,
                                 logger=logger,
                             )
 
                             # logger.debug(
-                            #     "Mapped path for track id=%s: %s",
+                            #     "Mapped path for track id=%s: source=%s -> navidrome=%s",
                             #     track_id,
+                            #     source_path,
                             #     navidrome_path,
                             # )
 
-                        except Exception as exc:  # pylint: disable=broad-except
+                        except (TypeError, ValueError, RuntimeError, OSError) as exc:
                             logger.warning(
                                 "Path mapping failed for track id=%s (raw=%r): %s",
                                 track_id,

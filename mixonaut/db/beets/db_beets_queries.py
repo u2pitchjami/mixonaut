@@ -10,25 +10,42 @@ from mixonaut.db.access import execute_query, execute_write, select_all, select_
 from mixonaut.utils.logger import LoggerProtocol, ensure_logger
 
 
+ALLOWED_ITEM_FIELDS = {
+    "title",
+    "artist",
+    "album",
+    "genre",
+    "bpm",
+}
+
+
 def get_item_field_value(
-    field: str, track_id: int, logger: LoggerProtocol | None = None
+    field: str,
+    track_id: int,
+    logger: LoggerProtocol | None = None,
 ) -> Any | None:
     """
-    Récupère la valeur d'un champ donné pour un item spécifique.
-
-    :param field: Le nom du champ à interroger (ex: 'genre', 'bpm', etc.)
-    :param track_id: L'identifiant de la ligne dans la table 'items'
-    :return: La valeur du champ ou None si introuvable
+    Return a field value for a specific item.
     """
     logger = ensure_logger(logger, __name__)
+
+    if field not in ALLOWED_ITEM_FIELDS:
+        raise ValueError(f"Unsupported item field: {field}")
+
     try:
         query = f"SELECT {field} FROM items WHERE id = ?"
-        result = execute_query(query, (track_id,), fetch=True, logger=logger)
+        result = execute_query(
+            query,
+            (track_id,),
+            fetch=True,
+            logger=logger,
+        )
         return result[0][0] if result else None
-    except Exception as e:
+
+    except (IndexError, TypeError) as exc:
         raise ValueError(
-            f"Erreur lors de la récupération du champ '{field}' pour ID {track_id}"
-        ) from e
+            f"Unable to retrieve field '{field}' for track ID {track_id}"
+        ) from exc
 
 
 def get_items_columns(logger: LoggerProtocol | None = None) -> set[str]:

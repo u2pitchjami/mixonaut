@@ -58,7 +58,7 @@ class GenreBpmRange:
 GENRE_BPM_RANGES: dict[str, GenreBpmRange] = {
     "all": GenreBpmRange("all", 1, 999),
     "ambient": GenreBpmRange("ambient", 60, 110),
-    "large_house": GenreBpmRange("large_house", 105, 135),
+    "large_house": GenreBpmRange("large_house", 115, 135),
     "lo-fi_house": GenreBpmRange("lo-fi_house", 110, 120),
     "afro_house": GenreBpmRange("afro_house", 115, 125),
     "dub_house": GenreBpmRange("dub_house", 115, 125),

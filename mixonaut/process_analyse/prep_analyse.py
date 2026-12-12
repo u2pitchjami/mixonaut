@@ -94,7 +94,7 @@ def prep_track(
             temp_json_madmom,
         )
     except Exception as e:
-        logger.exception(f"❌ Erreur traitement track {track_id} : {e}")
+        logger.exception(f"❌ Erreur traitement track : {e}")
         raise FileNotFoundError(msg)
 
 

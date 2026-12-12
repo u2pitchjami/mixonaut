@@ -125,15 +125,34 @@ def analyse_hub(
     )
 
     if requires_audio_prep:
-        logger.info("Préparation audio requise: track_id=%s", track_id)
-        (
-            track_id,
-            _original_path,
-            _safe_name,
-            temp_audio,
-            temp_json,
-            temp_json_madmom,
-        ) = prep_track(track, logger=logger)
+        try:
+            logger.info("Préparation audio requise: track_id=%s", track_id)
+            (
+                track_id,
+                _original_path,
+                _safe_name,
+                temp_audio,
+                temp_json,
+                temp_json_madmom,
+            ) = prep_track(track, logger=logger)
+        except Exception:
+            logger.exception("Préparation audio échouée: track_id=%s", track_id)
+            if "fingerprint" in steps:
+                ko_step("audio_hash", track_id, "no files found", logger)
+                results["fingerprint"] = (KO_FILE, "audio prep failed")
+            if "essentia" in steps:
+                ko_step("audio_features", track_id, "no files found", logger)
+                results["essentia"] = (KO_FILE, "audio prep failed")
+            if "madmom" in steps:
+                ko_step("madmom_features", track_id, "no files found", logger)
+                results["madmom"] = (KO_FILE, "audio prep failed")
+            if "transposition" in steps:
+                ko_step("track_transpositions", track_id, "no files found", logger)
+                results["transposition"] = (KO_FILE, "audio prep failed")
+            logger.debug(
+                "Fin analyse_hub error: track_id=%s results=%s", track_id, results
+            )
+            return results
 
     # 1) FINGERPRINT
     if "fingerprint" in steps:

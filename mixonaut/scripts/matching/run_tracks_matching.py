@@ -3,6 +3,7 @@
 import argparse
 
 from mixonaut.db.matching.matching_queries import enrich_matches
+from mixonaut.process_matching.export.export_csv import export_matches_to_csv
 from mixonaut.process_matching.export.export_markdown import (
     export_matches_to_markdown,
     group_enriched_matches_by_transition_type,
@@ -20,6 +21,7 @@ from mixonaut.utils.logger import get_logger
 from mixonaut.utils.safe_runner import safe_main
 from mixonaut.process_matching.models.matching import MatchFilters
 from mixonaut.process_matching.models.models import EnrichedTrackMatch
+from mixonaut.db.beets.db_beets_queries import get_item_field_value
 
 logger = get_logger("Generate_Compatible_Tracks")
 
@@ -63,9 +65,17 @@ def main(
         logger=logger,
     )
 
+    title = get_item_field_value(
+        field="title",
+        track_id=filters.id_base,
+        logger=logger,
+    )
+
     filename = build_playlist_filename(
         track_id=filters.id_base,
+        title=str(title) if title else None,
         target_bpm=filters.target_bpm,
+        genre=filters.genre,
     )
 
     playlist_path = PLAYLISTS_PATH / filename
@@ -82,11 +92,14 @@ def main(
 
     for m in enriched[:3]:
         logger.debug(
-            "ENRICHED | id=%s | artist=%s | title=%s | album=%s | path=%s",
+            "ENRICHED | id=%s | artist=%s | title=%s | album=%s | score=%s | reason=%s | features=%s | path=%s",
             m["id"],
             m["artist"],
             m["title"],
             m["album"],
+            m["score"],
+            m["reason"],
+            m["features"],
             m["path"],
         )
 
@@ -95,6 +108,12 @@ def main(
             matches=enriched,
             context=context,
             max_results=filters.max_results,
+            logger=logger,
+        )
+        export_matches_to_csv(
+            filters.id_base,
+            grouped_matches,
+            filters,
             logger=logger,
         )
         export_matches_to_markdown(
@@ -113,6 +132,12 @@ def main(
             logger=logger,
         )
     else:
+        export_matches_to_csv(
+            filters.id_base,
+            enriched[: filters.max_results],
+            filters,
+            logger=logger,
+        )
         export_matches_to_markdown(
             filters.id_base, enriched[: filters.max_results], filters, logger=logger
         )

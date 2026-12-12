@@ -1,5 +1,6 @@
 from typing import TypeAlias, TypedDict, Union
 from mixonaut.process_matching.process.genre_vector import GenreVector
+from typing import Literal
 
 
 class TrackFeatures(TypedDict):
@@ -9,6 +10,8 @@ class TrackFeatures(TypedDict):
     mood_emb1: float
     mood_emb2: float
     duration: float
+    rhythm_stability: float | None
+    rhythm_intensity: float | None
     # Ancien système, gardé temporairement
     genre_emb1: float
     genre_emb2: float
@@ -21,11 +24,21 @@ class CandidateTrack(TrackFeatures):
     id: int
 
 
+class MatchScores(TypedDict):
+    key: float
+    bpm: float
+    genre: float
+    duration: float
+    beat: float
+    mood: float
+
+
 class TrackMatch(TypedDict):
     id: int
     score: float
     key: str
     reason: str
+    scores: MatchScores
     features: CandidateTrack
 
 
@@ -55,4 +68,16 @@ TranspoCombo: TypeAlias = BestCandidate
 
 EnrichedTrackMatchList = list[EnrichedTrackMatch]
 GroupedEnrichedMatches = dict[str, EnrichedTrackMatchList]
-MarkdownInput = EnrichedTrackMatchList | GroupedEnrichedMatches
+MatchExportInput = EnrichedTrackMatchList | GroupedEnrichedMatches
+
+type ScoreKey = Literal[
+    "bpm",
+    "key",
+    "beat",
+    "mood",
+    "genre",
+    "duration",
+]
+
+type RawScoreWeights = dict[ScoreKey, int]
+type ScoreWeights = dict[ScoreKey, float]

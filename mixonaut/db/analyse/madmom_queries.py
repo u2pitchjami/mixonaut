@@ -394,3 +394,32 @@ def save_madmom_enrichment_batch(
         """,
         updates,
     )
+
+
+def get_all_bpm_contexts(
+    logger: LoggerProtocol | None = None,
+) -> list[sqlite3.Row]:
+    """
+    Récupère les données nécessaires au calcul du BPM de référence pour l'ensemble de la bibliothèque.
+    """
+    logger = ensure_logger(logger, __name__)
+
+    query = """
+        SELECT
+            i.id,
+            af.bpm AS essentia_bpm,
+            mf.bpm_main,
+            mf.bpm_main_confidence,
+            mf.bpm_alt_1,
+            mf.bpm_alt_2
+        FROM items AS i
+        LEFT JOIN audio_features AS af
+            ON af.id = i.id
+        LEFT JOIN madmom_features AS mf
+            ON mf.id = i.id
+    """
+
+    return select_all(
+        query,
+        logger=logger,
+    )

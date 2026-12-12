@@ -2,7 +2,10 @@
 2020-08-20 module de paramétrage pour le matching.
 """
 
-WEIGHT_PROFILES: dict[str, dict[str, int]] = {
+from __future__ import annotations
+from mixonaut.process_matching.models.models import ScoreWeights, RawScoreWeights
+
+WEIGHT_PROFILES: dict[str, RawScoreWeights] = {
     "standard": {
         "key": 5,
         "genre": 50,
@@ -13,16 +16,16 @@ WEIGHT_PROFILES: dict[str, dict[str, int]] = {
     },
     "sim": {
         "key": 0,
-        "genre": 80,
-        "beat": 20,
+        "genre": 50,
+        "beat": 30,
         "bpm": 0,
-        "mood": 0,
+        "mood": 20,
         "duration": 0,
     },
 }
 
 
-def get_weights(profile: str = "standard") -> dict[str, float]:
+def get_weights(profile: str = "standard") -> ScoreWeights:
     """
     Poids par profil, clés alignées avec compute_candidate_scores:
 

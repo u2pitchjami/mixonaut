@@ -11,6 +11,8 @@ from mixonaut.process_matching.models.models import (
     TrackFeatures,
     TrackMatch,
     TranspoCombo,
+    MatchScores,
+    ScoreWeights,
 )
 from mixonaut.process_matching.param.weights import get_weights
 from mixonaut.process_matching.process.key_process import (
@@ -41,7 +43,7 @@ def compute_candidate_scores(
     ref_genre_vector: GenreVector,
     candidate: TrackFeatures,
     best_combo: TranspoCombo,
-) -> dict[str, float]:
+) -> MatchScores:
     """
     Calcule les sous-scores normalisés ∈ [0,1] pour chaque dimension.
 
@@ -84,33 +86,19 @@ def compute_candidate_scores(
     }
 
 
-# def compute_total_score(scores: dict[str, Any], weights: dict[str, int]) -> float:
-#     """
-#     Compute the total score by multiplying each score with its corresponding weight and summing them up.
-
-#     Args:
-#         scores (dict): A dictionary containing the scores for different parameters.
-#         weights (dict): A dictionary containing the weights for different parameters.
-
-#     Returns:
-#         float: The total score.
-#     """
-#     return sum(scores[k] * weights[k] for k in scores if k in weights)
-
-
 def compute_total_score(
-    scores: dict[str, float],
-    weights: dict[str, float],
+    scores: MatchScores,
+    weights: ScoreWeights,
 ) -> float:
     """
-    Calcule la somme pondérée.
-
-    Les clés attendues: 'bpm','key','beat','mood','genre','duration'. Les clés manquantes sont traitées comme 0.
+    Calcule la somme pondérée des scores.
     """
     total = 0.0
-    for k, w in weights.items():
-        total += w * scores.get(k, 0.0)
-    return float(total)
+
+    for key, weight in weights.items():
+        total += weight * scores[key]
+
+    return total
 
 
 def get_compatible_candidates(
@@ -181,6 +169,8 @@ def get_compatible_candidates(
                 "beat_intensity": cand["beat_intensity"],
                 "mood_emb1": cand["mood_emb1"],
                 "mood_emb2": cand["mood_emb2"],
+                "rhythm_stability": cand["rhythm_stability"],
+                "rhythm_intensity": cand["rhythm_intensity"],
                 # ancien, temporaire
                 "genre_emb1": cand["genre_emb1"],
                 "genre_emb2": cand["genre_emb2"],
@@ -201,12 +191,6 @@ def get_compatible_candidates(
                 best_combo=best_combo,
             )
 
-            # logger.debug(
-            #     "Genre similarity: %.4f | vector size=%d",
-            #     scores["genre"],
-            #     len(cand["genre_vector"]),
-            # )
-
             total_score = compute_total_score(scores, weights)
 
             # 4) Diagnostic + construction du match
@@ -218,11 +202,14 @@ def get_compatible_candidates(
                     "score": float(round(total_score, 3)),
                     "key": candidate_data["key"],  # la key transposée choisie
                     "reason": reason,
+                    "scores": scores,
                     "features": {
                         "id": cid,
                         "bpm": bpm,
                         "key": key,  # key originale du candidat (utile debug/export)
                         "beat_intensity": cand["beat_intensity"],
+                        "rhythm_stability": cand["rhythm_stability"],
+                        "rhythm_intensity": cand["rhythm_intensity"],
                         "mood_emb1": cand["mood_emb1"],
                         "mood_emb2": cand["mood_emb2"],
                         "genre_emb1": cand["genre_emb1"],

@@ -8,28 +8,59 @@ from mixonaut.process_matching.models.models import (
     EnrichedTrackMatch,  # adapte l'import
 )
 from mixonaut.utils.logger import LoggerProtocol, ensure_logger
+import re
+
+
+def sanitize_filename_part(value: str) -> str:
+    """
+    Sanitize a string for safe use as part of a filename.
+    """
+    sanitized = value.strip()
+
+    sanitized = re.sub(
+        r'[<>:"/\\|?*]',
+        "-",
+        sanitized,
+    )
+    sanitized = re.sub(r"\s+", "-", sanitized)
+    sanitized = re.sub(r"-{2,}", "-", sanitized)
+
+    return sanitized.strip(" .-_")
 
 
 def build_playlist_filename(
     *,
     track_id: int,
+    title: str | None,
     target_bpm: float | None,
+    genre: str | None,
 ) -> str:
     """
     Build a human-readable playlist filename.
 
-    Example:
-      260131_128bpm_compatible_tracks_26815.m3u
-      260131_refbpm_compatible_tracks_26815.m3u
+    Examples:
+        260918_128bpm_house_Baby-Be-Mine.m3u
+        260918_128bpm_Baby-Be-Mine.m3u
+        260918_house_Baby-Be-Mine.m3u
+        260918_128bpm_house_track-26815.m3u
     """
-    date_str = datetime.now().strftime("%y%m%d")
+    parts = [datetime.now().strftime("%y%m%d_%H%M%S")]
 
     if target_bpm is not None:
-        bpm_part = f"{int(round(target_bpm))}bpm"
-    else:
-        bpm_part = "refbpm"
+        parts.append(f"{round(target_bpm):.0f}bpm")
 
-    return f"{date_str}_{bpm_part}_compatible_tracks_{track_id}.m3u"
+    if genre:
+        sanitized_genre = sanitize_filename_part(genre)
+        if sanitized_genre:
+            parts.append(sanitized_genre)
+
+    if title:
+        sanitized_title = sanitize_filename_part(title)
+        parts.append(sanitized_title if sanitized_title else f"track-{track_id}")
+    else:
+        parts.append(f"track-{track_id}")
+
+    return "_".join(parts) + ".m3u"
 
 
 def generate_m3u_from_matches(

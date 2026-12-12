@@ -185,10 +185,8 @@ def refresh_track_claim(
     """
     logger = ensure_logger(logger, __name__)
 
-    expires_at_txt = (datetime.now() + timedelta(hours=ttl_hours)).isoformat(
-        timespec="seconds"
-    )
-    updated_at_txt = datetime.now().isoformat(timespec="seconds")
+    expires_at_txt = sqlite_datetime_text((datetime.now() + timedelta(hours=ttl_hours)))
+    updated_at_txt = sqlite_datetime_text(datetime.now())
 
     execute_write(
         """
